@@ -304,6 +304,18 @@ Whether there are no running timers. The timer list and the lean ring
 have this.
 
 
+# Time left for the first timer
+
+```cpp
+U first_remaining() const;     // the timer list only
+```
+
+How long until the first timer expires, as of the last
+`process_expired()`: for example, how long one may sleep. If no timer
+is running it is `U{}`, so ask `empty()` to tell that from a timer
+that is due.
+
+
 # Exact mill
 
 The timer mill takes one more template parameter, `EXACT`, by default

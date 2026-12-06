@@ -115,11 +115,8 @@ public:
         }
     }
 
-    // std::optional<ID> expired(U proteklo) {}
-
-private:
-    template <class, class, class, unsigned, bool, bool> friend class bndtmrwheel;
-    // For the wheel: the time left for the first timer, if there is one
+    // The time until the first timer expires, `U{}` if there are no
+    // running timers (use `empty()` to tell the two apart)
     U first_remaining() const { return timers.empty() ? U{} : timers.get(timers.lfront()).remaining; }
 };
 
