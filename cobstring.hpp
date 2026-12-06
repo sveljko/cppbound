@@ -132,7 +132,20 @@ struct bndstring {
         length_is(len + n);
         return true;
     }
-    constexpr bool append(std::string_view x) { return replace(size(), 0, x); }
+    constexpr bool append(std::string_view x)
+    {
+        if (x.size() > left()) {
+            return false;
+        }
+        const size_type len = size();
+        const size_type m   = static_cast<size_type>(x.size());
+        // forward, and only past the end: so `x` may be a part of this string
+        for (size_type i = 0; i < m; ++i) {
+            at(len + i) = x[i];
+        }
+        length_is(len + m);
+        return true;
+    }
     constexpr bool operator+=(std::string_view x) { return append(x); }
     constexpr bool operator+=(char c) { return push_back(c); }
 
@@ -179,8 +192,8 @@ struct bndstring {
             return false;
         }
         // `x` may be a part of this string: copy it before anything is moved
-        char            fresh[255] = {};
-        const size_type m          = static_cast<size_type>(x.size());
+        char            fresh[scratch()] = {};
+        const size_type m                = static_cast<size_type>(x.size());
         for (size_type i = 0; i < m; ++i) {
             fresh[i] = x[i];
         }
@@ -283,6 +296,18 @@ private:
     // All access to the characters is here; `i` is at most the capacity
     constexpr char&       at(size_type i) { return d.data()[i]; }
     constexpr char const& at(size_type i) const { return d.data()[i]; }
+
+    // Room for any string that can be put in: the capacity, if it is known at
+    // compile time (the stack may be small)
+    static constexpr std::size_t scratch()
+    {
+        if constexpr (B::fixed) {
+            return (B::size() < 255) ? static_cast<std::size_t>(B::size()) : 255;
+        }
+        else {
+            return 255;
+        }
+    }
 
     // How many characters can still be added
     constexpr size_type left() const noexcept

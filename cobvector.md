@@ -33,7 +33,6 @@ Of `std::vector`, these are missing:
   initializer list, and no `assign()`.
 * `insert()` of a count, a range or an initializer list, and
   `emplace()` by an iterator.
-* Reverse iterators.
 * Comparison other than `==`.
 * Allocators, the non-member `swap()`, `erase()` and `erase_if()`,
   and move operations (a "move" copies).
@@ -110,6 +109,15 @@ out of the vector and can always be dereferenced. In detail:
 ```cpp
 std::sort(v.begin(), v.end());
 for (auto& x : v) { /* ... */ }
+```
+
+`rbegin()`, `rend()`, `crbegin()` and `crend()` give iterators that go
+backwards, from the last element to the first. Moving one of them past
+the first element, or before the last one, takes it to `rend()`. There
+is no `base()`.
+
+```cpp
+for (auto i = v.rbegin(); i != v.rend(); ++i) { /* ... */ }
 ```
 
 

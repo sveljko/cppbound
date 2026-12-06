@@ -185,6 +185,41 @@ void iterators()
     CHECK(names.begin()->size() == 1 && *names.begin() == "a");
 }
 
+void reversed()
+{
+    cobvector<int, 5> v;
+    CHECK(v.rbegin() == v.rend());
+    v.push_back(1);
+    v.push_back(2);
+    v.push_back(3);
+    cobvector<int, 5> const& c = v;
+    std::vector<int> got;
+    for (auto i = c.rbegin(); i != c.rend(); ++i) {
+        got.push_back(*i);
+    }
+    CHECK(got == (std::vector<int>{ 3, 2, 1 }));
+    CHECK(std::vector<int>(v.crbegin(), v.crend()) == got);
+    CHECK(v.rend() - v.rbegin() == 3 && v.rbegin()[2] == 1 && v.rbegin() < v.rend() && 1 + v.rbegin() > v.rbegin());
+
+    // not out of the vector: what would get out ends up at the end
+    CHECK(v.rbegin() + 3 == v.rend() && v.rbegin() + 100 == v.rend() && ++v.rend() == v.rend());
+    CHECK(--v.rbegin() == v.rend() && v.rbegin() - 1 == v.rend() && v.rend() - 3 == v.rbegin() && v.rend() - 4 == v.rend());
+    CHECK(v.rbegin() + std::numeric_limits<std::ptrdiff_t>::max() == v.rend());
+    CHECK(v.rbegin() - std::numeric_limits<std::ptrdiff_t>::min() == v.rend());
+    *v.rend() = 7;      // the safety spot
+    CHECK(c.front<std::optional>() == 1);
+
+    // changing, algorithms, shrinking
+    std::sort(v.rbegin(), v.rend());
+    CHECK(same(v, { 3, 2, 1 }));
+    cobvector<int, 5>::const_reverse_iterator last = v.rbegin();
+    CHECK(*last == 1);
+    v.pop_back<std::optional>();
+    CHECK(&*last != nullptr);    // no element there any more: the safety spot
+    CHECK(++last == v.rend() && same(v, { 3, 2 }));
+    CHECK((cobvector<int, 5>::reverse_iterator{} == cobvector<int, 5>::reverse_iterator{}));
+}
+
 void anytype()
 {
     cobvector<nodefault, 3> nd;
@@ -300,6 +335,7 @@ int main()
     basics();
     insert_erase();
     iterators();
+    reversed();
     anytype();
     against_std();
     return 0;

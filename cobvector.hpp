@@ -262,6 +262,83 @@ struct bndvector {
     using iterator       = I;
     using const_iterator = CI;
 
+    // Backwards, last to first. Like the others, they can't be moved out of
+    // the vector: what would get out ends up at `rend()`.
+    template <class C, class U> class riter {
+        C*        r;
+        size_type at;     // one more than the number of the element, 0 at the end
+
+        // Where moving by `x` (towards the first element) gets to
+        size_type moved(difference_type x) const
+        {
+            const size_type n = r->count;
+            if (at > n) {
+                return 0;
+            }
+            if (x >= 0) {
+                return (static_cast<std::size_t>(x) <= at) ? at - static_cast<size_type>(x) : 0;
+            }
+            const std::size_t back = static_cast<std::size_t>(-(x + 1)) + 1;
+            return (back <= n - at) ? at + static_cast<size_type>(back) : 0;
+        }
+
+    public:
+        using value_type        = T;
+        using difference_type   = std::ptrdiff_t;
+        using pointer           = U*;
+        using reference         = U&;
+        using iterator_category = std::random_access_iterator_tag;
+
+        riter() : r(&nowhere()), at(0) {}
+        // A constant iterator from one that is not
+        template <class C2, class U2>
+            requires(std::is_const_v<C> && !std::is_const_v<C2>)
+        riter(riter<C2, U2> const& x) : r(x.r), at(x.at) {}
+
+        riter& operator++() { return *this = *this + 1; }
+        riter  operator++(int) { riter t = *this; ++*this; return t; }
+        riter& operator--() { return *this = *this - 1; }
+        riter  operator--(int) { riter t = *this; --*this; return t; }
+        riter  operator+(difference_type x) const { return { r, moved(x) }; }
+        riter& operator+=(difference_type x) { return *this = *this + x; }
+        riter  operator-(difference_type x) const
+        {
+            // the least number has no opposite
+            return (x == std::numeric_limits<difference_type>::min()) ? riter{ r, 0 } : riter{ r, moved(-x) };
+        }
+        riter&          operator-=(difference_type x) { return *this = *this - x; }
+        difference_type operator-(riter const& x) const
+        {
+            return (r == x.r) ? static_cast<difference_type>(x.at) - static_cast<difference_type>(at) : 0;
+        }
+        reference    operator[](difference_type n) const { return *(*this + n); }
+        friend riter operator+(difference_type n, riter const& i) { return i + n; }
+
+        U& operator*() const { return ((at > 0) && (at <= r->count)) ? r->ref(at - 1) : spot(); }
+        U* operator->() const { return &**this; }
+
+        bool operator==(riter const& x) const { return (r == x.r) && (at == x.at); }
+        bool operator<(riter const& x) const { return (r == x.r) && (at > x.at); }
+        bool operator<=(riter const& x) const { return (r == x.r) && (at >= x.at); }
+        bool operator>(riter const& x) const { return (r == x.r) && (at < x.at); }
+        bool operator>=(riter const& x) const { return (r == x.r) && (at <= x.at); }
+
+        friend struct bndvector;
+        template <class, class> friend class riter;
+
+    private:
+        riter(C* r_, size_type at_) : r(r_), at(at_) {}
+    };
+    using reverse_iterator       = riter<bndvector, T>;
+    using const_reverse_iterator = riter<bndvector const, T const>;
+
+    reverse_iterator       rbegin() { return { this, count }; }
+    reverse_iterator       rend() { return { this, 0 }; }
+    const_reverse_iterator rbegin() const { return { this, count }; }
+    const_reverse_iterator rend() const { return { this, 0 }; }
+    const_reverse_iterator crbegin() const { return { this, count }; }
+    const_reverse_iterator crend() const { return { this, 0 }; }
+
     I  begin() { return I{ this, 0 }; }
     I  end() { return I{ this, count }; }
     CI begin() const { return CI{ this, 0 }; }

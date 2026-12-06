@@ -101,6 +101,11 @@ void basics()
     CHECK(s.assign(s.view().substr(5)) && s == "cbc");
     CHECK(s.replace(1, 1, s) && s == "ccbcc");
     CHECK(s.insert(2, 2, '-') && s == "cc--bcc" && s.insert(7, 1, '.') && !s.insert(0, 1, '.'));
+    // appending itself, whole or a part, up to full
+    CHECK(s.assign("ab") && s.append(s.view()) && s == "abab" && (s += s.view()) && s == "abababab" && s.full());
+    CHECK(!s.append(s.view().substr(7)) && s.append(s.view().substr(8)) && s == "abababab");
+    CHECK(s.assign("abcde") && s.append(s.view().substr(2)) && s == "abcdecde" && s.size() == 8);
+    CHECK(s.assign("abcdefgh") && s.replace(0, 8, s.view()) && s == "abcdefgh" && s.assign("cc--bcc."));
 
     CHECK(s.resize(3) && s == "cc-" && s.resize(5, '+') && s == "cc-++" && s.resize(6) && s.size() == 6);
     CHECK(s.get(cobic<5>) == '\0' && s.view() == "cc-++\0"sv);
