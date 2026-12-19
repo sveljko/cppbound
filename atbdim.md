@@ -23,6 +23,10 @@ of this.
 This document describes how a capacity is set and how indices are
 made, and then lists what is different about each `atb` container.
 
+Where one setting is not enough - the program works in jobs, each of
+which may need more room than the one before - see the `grb`
+containers, in [grbdim.md](grbdim.md).
+
 
 # The tag
 

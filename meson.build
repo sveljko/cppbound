@@ -1,4 +1,4 @@
-project('cppbound', 'cpp', version: '1.0.0',
+project('cppbound', 'cpp', version: '1.1.0',
         default_options: ['cpp_std=c++20'],
         meson_version: '>=0.54'
        )
@@ -18,6 +18,12 @@ headers = files(
   'atbtree.hpp', 'atbtreemap.hpp', 'atbspsc.hpp', 'atbfunction.hpp', 'atblru.hpp',
   'cobflatset.hpp', 'cobflatmap.hpp', 'atbflatset.hpp', 'atbflatmap.hpp',
   'atbmatrix.hpp', 'atbtmrlist.hpp', 'atbtmrwheel.hpp', 'atbtmrmill.hpp', 'atbtmrleanmill.hpp', 'atbtmrleanring.hpp',
+  'grbdim.hpp', 'grbbound.hpp', 'bndheap.hpp',
+  'grbarray.hpp', 'grbbinheap.hpp', 'grbbitset.hpp', 'grbflatmap.hpp', 'grbflatset.hpp',
+  'grbfunction.hpp', 'grbfwdlist.hpp', 'grbhash.hpp', 'grblist.hpp', 'grblru.hpp',
+  'grbmap.hpp', 'grbmatrix.hpp', 'grbpool.hpp', 'grbring.hpp', 'grbskiplist.hpp',
+  'grbspsc.hpp', 'grbstring.hpp', 'grbtmrleanmill.hpp', 'grbtmrleanring.hpp', 'grbtmrlist.hpp',
+  'grbtmrmill.hpp', 'grbtmrwheel.hpp', 'grbtree.hpp', 'grbtreemap.hpp', 'grbvector.hpp',
 )
 
 install_headers(headers, subdir: 'cppbound')
@@ -57,6 +63,17 @@ test('cobtree_test', executable('cobtree.t', ['cobtree.t.cpp'], dependencies: [c
 test('cobfunction_test', executable('cobfunction.t', ['cobfunction.t.cpp'], dependencies: [cppbound_dep]))
 test('coblru_test', executable('coblru.t', ['coblru.t.cpp'], dependencies: [cppbound_dep]))
 test('cobspsc_test', executable('cobspsc.t', ['cobspsc.t.cpp'], dependencies: [cppbound_dep, dependency('threads')]))
+
+# The `grb` containers: what is particular to them, and then the tests of the
+# `atb` ones, compiled with each `atb` name standing for its `grb` namesake
+test('grb_test', executable('grb.t', ['grb.t.cpp'], dependencies: [cppbound_dep, dependency('threads')]))
+test('grbcontainers_test', executable('grbcontainers.t', ['grbcontainers.t.cpp'], dependencies: [cppbound_dep]))
+foreach same : ['cobtimers', 'corners', 'cobpool', 'cobtree', 'coblru', 'cobflat', 'cobfunction', 'checked', 'hive']
+  test('grb_as_' + same + '_test',
+       executable('grb_as_' + same + '.t', ['grbsame.t.cpp'],
+                  cpp_args: ['-DGRB_SAME="' + same + '.t.cpp"'],
+                  dependencies: [cppbound_dep]))
+endforeach
 
 # What must not compile, is checked not to. As that takes a compiler run for
 # each case, it's not done when we're a subproject.

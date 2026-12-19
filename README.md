@@ -135,6 +135,8 @@ There are:
 * An `atb` variant of each container: `atblist`, `atbfwdlist`, `atbskiplist`, `atbmap`, `atbpool`,
   `atbring`, `atbbitset`, `atbhash`, `atbmatrix`, `atbvector`, `atbbinheap`, `atbstring`, `atbtree`,
   `atbtreemap`, `atbspsc`, `atbfunction` and `atblru`, and of each timer.
+* An `grb` variant of each of those (`grblist`, `grbvector`, `grbtmrlist`...): the dimension
+  can grow from one job of the program to the next, while no container of it is alive.
 
 This should provide, with the caveats mentioned above, the same level
 of safety as, say, Ada/Spark's "no runtime errors". It's actually
@@ -170,7 +172,8 @@ for each class, or group of classes, is in a file of its own. Start with [common
 which has what all the containers share (and the list of all the files):
 
 * [cobi.md](cobi.md): range bound integers. [atbdim.md](atbdim.md): dimensions set at run time,
-  and what is different about the `atb` containers.
+  and what is different about the `atb` containers. [grbdim.md](grbdim.md): dimensions that
+  grow, and the `grb` containers.
 * [cobarray.md](cobarray.md), [cobmatrix.md](cobmatrix.md), [cobvector.md](cobvector.md),
   [cobstring.md](cobstring.md), [cobbitset.md](cobbitset.md).
 * [cobpool.md](cobpool.md) (pools and hives), [coblist.md](coblist.md) (both lists),
@@ -822,6 +825,25 @@ A moved-from pointer would be null, so a `fullshared` is only ever copied (a "mo
 and a `fullunique` can be neither copied nor moved: it lives where it was made. An `optunique`
 can be moved, and a moved-from one is simply null. `release()` gives the `unique_ptr` away.
 
+## Allocation time bound containers that grow: `grb`
+
+Where the program works in jobs, and how much room a job needs is known only when it starts,
+setting a dimension once is not enough. The `grb` containers are the `atb` ones with a
+dimension that can grow - but only while no container of the tag is alive - and never gets
+smaller:
+
+```cpp
+struct timers {};                                  // the tag
+grbdim<timers>::grow(plan.timers_needed());       // false if a container of the tag is alive
+grbtmrlist<id, timers, std::chrono::milliseconds> list;
+```
+
+Every container holds the dimension while it lives, so its size never changes under it; an
+index (`grbidx<Tag>`) made when the dimension was smaller is good for every container made
+later. Access still takes no check. Each `atb` container and timer has an `grb` namesake
+(`grbarray`, `grblist`, `grbmap`, `grbtmrmill`...), in a header of that name, with the same
+interface. See [grbdim.md](grbdim.md).
+
 ## Allocation time bound containers: `atb`
 
 The prefix `atb` is for containers whose dimension is not known at compile time, is fixed once
@@ -892,7 +914,7 @@ The containers are written once, as `bndlist<T, B>`, `bndvector<T, B>` and so on
 _bound_: a type that says how many slots there are and gives the types to index and to keep them
 with. `cobbound<N>` (in `cobbound.hpp`) is the bound known at compile time: indices are range
 bound integers and the storage is in the object. `atbbound<Tag>` (in `atbbound.hpp`) is the
-bound set at run time. So, `coblist<T, N>` is `bndlist<T, cobbound<N>>` and `atblist<T, Tag>` is
+bound set at run time; it and `grbbound<Tag>` are one piece of code, `cobhlp::heapbound` (in `bndheap.hpp`). So, `coblist<T, N>` is `bndlist<T, cobbound<N>>` and `atblist<T, Tag>` is
 `bndlist<T, atbbound<Tag>>`. The timers are done the same way (`bndtmrlist`, `bndtmrwheel`,
 `bndtmrmill`, `bndtmrexactmill`, `bndtmrleanmill`, `bndtmrleanring`). You should not need the `bnd` names, but you will see them in
 compiler messages. The arrays are `bndarray<T, B>`, in `bndarray.hpp`.
