@@ -221,6 +221,211 @@ void liststop()
 }
 
 
+// Every timer that is asked for is stopped, and the others expire when they should
+// The exact mill against a plain model: whatever the steps time is told in,
+// each timer is reported in the step that its tick is in, in order of ticks
+template <unsigned LVL, unsigned DIM> void millbatch()
+{
+    using mill = cobtmrmill<int, 40, ms, LVL, DIM, true>;
+    const long long period = mill::max_duration.count() + 1;
+    std::mt19937 rng(LVL * 77 + DIM);
+    auto         upto = [&rng](long long n) { return static_cast<long long>(rng() % static_cast<unsigned long long>(n)); };
+
+    mill                             tmr;
+    std::map<int, long long>         due;       // by ID: the tick it expires on
+    std::map<int, typename mill::index> index;
+    long long                        now = 0;
+    int                              reported = 0;
+    for (int round = 0; round < 6000; ++round) {
+        const auto what = upto(10);
+        if (what < 5) {
+            const long long duration = upto((round % 4 == 0) ? period : std::min<long long>(period, 2 * DIM));
+            auto            i        = tmr.start(round, ms{ duration });
+            CHECK(i.valid() == (due.size() < 40));
+            if (i.valid()) {
+                due[round]   = now + duration + 1;
+                index[round] = i;
+            }
+        }
+        else if (what < 7) {
+            if (!due.empty()) {
+                auto at = due.begin();
+                std::advance(at, upto(static_cast<long long>(due.size())));
+                tmr.stop(index[at->first]);
+                tmr.stop(index[at->first]);     // twice does nothing more
+                index.erase(at->first);
+                due.erase(at);
+            }
+        }
+        else {
+            const long long step = (what == 9) ? upto(period * 3) : ((what == 8) ? upto(DIM * DIM + 2) : upto(4));
+            std::vector<int> got;
+            int              started = -1;
+            tmr.process_expired(ms{ step }, [&](int id) {
+                got.push_back(id);
+                if ((started < 0) && (due.size() < 30)) {
+                    // A timer started from here goes by the tick being reported
+                    started = 1000000 + round;
+                    CHECK(due.count(id) == 1);
+                    const long long at = due[id];
+                    auto            i  = tmr.start(started, ms{ 2 });
+                    CHECK(i.valid());
+                    due[started]   = at + 3;
+                    index[started] = i;
+                }
+            });
+            now += step;
+            std::vector<std::pair<long long, int>> expect;
+            for (auto const& e : due) {
+                if (e.second <= now) {
+                    expect.push_back({ e.second, e.first });
+                }
+            }
+            std::sort(expect.begin(), expect.end());
+            CHECK(got.size() == expect.size());
+            bool      inorder = (got.size() == expect.size());
+            long long last    = 0;
+            for (int id : got) {
+                inorder = inorder && (due.count(id) == 1) && (due[id] <= now) && (due[id] >= last);
+                if (due.count(id) == 1) {
+                    last = due[id];
+                }
+            }
+            CHECK(inorder);
+            for (int id : got) {
+                due.erase(id);
+                index.erase(id);
+            }
+            reported += static_cast<int>(got.size());
+        }
+    }
+    CHECK(reported > 500);
+}
+
+
+// The exact mill tells for how long there is nothing to do
+template <unsigned LVL, unsigned DIM> void millidle()
+{
+    using mill = cobtmrmill<int, 48, ms, LVL, DIM, true>;
+    const long long period = mill::max_duration.count() + 1;
+    std::mt19937 rng(LVL * 1000 + DIM);
+    auto         upto = [&rng](long long n) { return static_cast<long long>(rng() % static_cast<unsigned long long>(n)); };
+
+    {
+        mill tmr;
+        CHECK(!tmr.template idle_for<std::optional>().has_value());
+        tmr.start(1, 0ms);
+        CHECK(tmr.template idle_for<std::optional>() == std::optional<ms>(1ms));
+    }
+    // One timer, at whatever position of the wheels: whoever sleeps for as
+    // long as it is told to gets there on the tick, having woken for nothing
+    // less than once for each wheel
+    for (int round = 0; round < 400; ++round) {
+        mill tmr;
+        tmr.process_expired(ms{ upto(period * 2) }, [](int) { CHECK(false); });
+        const long long duration = upto(period);
+        CHECK(tmr.start(7, ms{ duration }).valid());
+        long long elapsed = 0;
+        unsigned  wakes   = 0;
+        bool      done    = false;
+        while (!done && (wakes <= LVL)) {
+            auto idle = tmr.template idle_for<std::optional>();
+            CHECK(idle.has_value() && (*idle >= 1ms));
+            if (!idle.has_value() || (*idle < 1ms)) {
+                break;
+            }
+            elapsed += idle->count();
+            ++wakes;
+            tmr.process_expired(*idle, [&done](int id) { done = (id == 7); });
+        }
+        CHECK(done && (wakes <= LVL) && (elapsed == duration + 1));
+        CHECK(!tmr.template idle_for<std::optional>().has_value());
+    }
+    // Many timers, started and stopped as time goes: never longer than it
+    // is to the first of them, by a plain model
+    mill                                tmr;
+    std::map<int, long long>            due;
+    std::map<int, typename mill::index> index;
+    long long                           now     = 0;
+    int                                 checked = 0;
+    for (int round = 0; round < 3000; ++round) {
+        switch (upto(4)) {
+        case 0:
+        case 1: {
+            const long long duration = upto((round % 3 == 0) ? period : std::min<long long>(period, 3 * DIM));
+            auto            i        = tmr.start(round, ms{ duration });
+            if (i.valid()) {
+                due[round]   = now + duration + 1;
+                index[round] = i;
+            }
+            break;
+        }
+        case 2:
+            if (!due.empty()) {
+                auto at = due.begin();
+                std::advance(at, upto(static_cast<long long>(due.size())));
+                tmr.stop(index[at->first]);
+                index.erase(at->first);
+                due.erase(at);
+            }
+            break;
+        default:
+            break;
+        }
+        auto idle = tmr.template idle_for<std::optional>();
+        CHECK(idle.has_value() == !due.empty());
+        if (idle.has_value() && !due.empty()) {
+            long long first = due.begin()->second;
+            for (auto const& e : due) {
+                first = std::min(first, e.second);
+            }
+            CHECK((*idle >= 1ms) && (now + idle->count() <= first));
+            std::vector<int> got;
+            tmr.process_expired(*idle, [&got](int id) { got.push_back(id); });
+            now += idle->count();
+            CHECK(got.empty() == (now < first));
+            for (int id : got) {
+                CHECK((due.count(id) == 1) && (due[id] == now));
+                due.erase(id);
+                index.erase(id);
+            }
+            ++checked;
+        }
+    }
+    CHECK(checked > 1000);
+}
+
+
+void liststopif()
+{
+    list             tmr;
+    std::vector<int> expired;
+    auto             note = [&](int id) { expired.push_back(id); };
+
+    for (int i = 1; i <= 6; ++i) {
+        tmr.start(i, ms{ 10 * i });
+    }
+    CHECK(tmr.stop_if([](int id) { return id % 2 == 0; }) == 3);
+    CHECK(tmr.stop_if([](int id) { return id % 2 == 0; }) == 0);
+    tmr.process_expired(29ms, note);
+    CHECK(expired == std::vector<int>{ 1 });
+    tmr.process_expired(1ms, note);
+    CHECK((expired == std::vector<int>{ 1, 3 }) && (tmr.first_remaining() == 20ms));
+    tmr.start(7, 5ms);
+    CHECK(tmr.stop_if([](int id) { return id != 5; }) == 1);
+    tmr.process_expired(20ms, note);
+    CHECK((expired == std::vector<int>{ 1, 3, 5 }) && tmr.empty());
+    CHECK(tmr.stop_if([](int) { return true; }) == 0);
+    for (int i = 0; i < 8; ++i) {
+        tmr.start(i, 5ms);
+    }
+    CHECK(tmr.stop_if([](int) { return true; }) == 8 && tmr.empty());
+    tmr.start(9, 5ms);      // and there is room again
+    tmr.process_expired(5ms, note);
+    CHECK(expired.back() == 9);
+}
+
+
 // The ring: sorted by expiry, cancelling leaves a hole that a later start
 // uses, and a cancelled timer is never reported
 void ringbasics()
@@ -973,6 +1178,15 @@ int main()
     listfull();
     listrecycle();
     liststop();
+    liststopif();
+    millbatch<1, 64>();
+    millbatch<2, 8>();
+    millbatch<3, 4>();
+    millbatch<3, 64>();
+    millidle<1, 64>();
+    millidle<2, 8>();
+    millidle<3, 4>();
+    millidle<3, 64>();
     exact<cobtmrlist<int, 32, ms>>(32);
     exact<cobtmrwheel<int, 128, ms, 4>>(32);
     exact<cobtmrwheel<int, 320, ms, 10>>(32);

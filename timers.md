@@ -31,7 +31,7 @@ There is no Standard counterpart of any of this.
 | `cobtmrlist`     | O(n)     | O(1)          | exactly                         |
 | `cobtmrwheel`    | O(n / SPOKES) | O(1)     | exactly, on a tick              |
 | `cobtmrmill`     | O(1)     | O(1)          | the longer, the less precisely  |
-| exact mill       | O(1)     | O(1)          | exactly, on a tick              |
+| exact mill       | O(1)     | O(1)          | exactly, on a tick (ticks with nothing to do are skipped) |
 | `cobtmrleanmill` | O(1)     | O(1)          | the longer, the less precisely  |
 | `cobtmrleanring` | O(n)     | —             | exactly                         |
 
@@ -44,6 +44,8 @@ the same template arguments:
   below. The lean mill and the lean ring have no such variant.
 * `atb...`: the number of timers is set at run time, see "Number of
   timers set at run time" below.
+* `grb...`: the number of timers is set at run time and can grow
+  while no timer module of the tag exists, see there too.
 
 The template parameters:
 
@@ -75,7 +77,9 @@ The wheel and the mills work in _ticks_. A tick is one unit of `U`:
 with `std::chrono::milliseconds`, a millisecond. If you want a
 coarser tick, use a coarser `U` (a `std::chrono::duration` with the
 period you want). The cost of `process_expired()` grows with the
-number of ticks that have passed, as each tick is gone through.
+number of ticks that have passed, as each tick is gone through -
+except in the exact mill, which skips the ticks on which it has
+nothing to do, so there the tick can be as fine as you like.
 
 The timer list and the lean ring have no ticks: durations are what
 they are. The ring keeps the absolute time each timer expires at, so
@@ -192,6 +196,20 @@ checking timers for the given ID.
 This is slower than stopping by index, but safe.
 
 
+# Stop every timer that is asked for
+
+```cpp
+template <class P> unsigned stop_if(P pred);    // the timer list only
+```
+
+Stops every running timer for whose ID `pred(id)` is true, and returns
+how many that was: for example, all the timers of one owner, where the
+owner is a part of the ID. The others expire when they would have.
+
+It goes over all the running timers once, O(n). Do not start or stop
+timers from `pred`.
+
+
 # Stop a timer by index
 
 ```cpp
@@ -292,6 +310,40 @@ which of them is stopped.
 The timer list and the lean ring do this in O(1). The wheel looks at
 each of its spokes, and the mills may look at all of theirs; the exact
 mill looks at all the timers.
+
+
+# For how long there is nothing to do
+
+```cpp
+template <template <class> class V> V<U> idle_for() const;     // the exact mill only
+```
+
+The number of ticks that can pass with nothing to do, or nothing if
+no timer is running. It is for not having to wake up on each tick:
+sleep for that long, then tell `process_expired()` how much time has
+passed.
+
+```cpp
+auto idle = mill.idle_for<std::optional>();
+sleep_until(last + (idle ? *idle : forever));
+mill.process_expired(ticks_since(last), expired);
+```
+
+No timer expires in fewer ticks than that, so nothing is ever late.
+A timer may expire on that very tick. Or none does, and you were woken
+for a wheel to hand its timers down to the one below: that happens at
+most `LVL - 1` times for a timer, and only for one whose duration put
+it on a wheel above the first. It is always at least one tick.
+
+The spokes are looked at, not the timers: at most `LVL * DIM` of them,
+however many timers are running.
+
+`process_expired()` of the exact mill does the same looking itself: it
+goes from one tick with something to do to the next, not through each
+tick of `elapsed`. So what it takes goes by the timers that expire or
+are handed down, not by how long you slept - and `f` still sees each
+timer on its own tick: a timer started from `f` runs from the tick of
+the timer being reported.
 
 
 # Is any timer running
@@ -444,6 +496,13 @@ The room is shared out as for the `cob` ones, with the dimension for
 than spokes, an `atb` mill of such a dimension has no room at all,
 and starts nothing. Nothing is allocated after a timer module is
 made.
+
+Each has an `grb` variant too (`grbtmrlist<ID, Tag, U>`,
+`grbcheckedtmrwheel` and so on), which differs only in that the
+dimension of the tag can grow while no timer module of the tag exists
+(see [grbdim.md](grbdim.md)): a module has room for as many timers
+as the dimension is when it is made. A wheel and a mill hold the
+dimension that their spokes share out.
 
 
 # Nulifier - for lean timers

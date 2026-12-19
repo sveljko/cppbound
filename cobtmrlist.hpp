@@ -87,6 +87,21 @@ public:
         return -1;
     }
 
+    // Stops every timer whose ID `pred` says to; returns how many that was
+    template <class P> unsigned stop_if(P pred)
+    {
+        unsigned n = 0;
+        for (auto it = timers.lbegin(); it != timers.lend();) {
+            const auto next = timers.fwd(it);
+            if (pred(timers.get(it).id)) {
+                stop(it);
+                ++n;
+            }
+            it = next;
+        }
+        return n;
+    }
+
     template <template <class> class V> constexpr V<ID> stop_first()
     {
         if (timers.empty()) {

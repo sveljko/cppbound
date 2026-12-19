@@ -13,6 +13,7 @@
 #include "cobtmrleanmill.hpp"     // for the bound of a spoke
 
 #include <type_traits>
+#include <utility>
 
 
 // A timer stays in the spoke it was put in when it was started, so the
@@ -292,38 +293,101 @@ public:
         return rslt;
     }
 
+    // For how many ticks there is nothing to do: no timer expires in fewer.
+    // One may expire on that very tick, or only be handed down a wheel then
+    // (and so expire later). Nothing, if no timer is running.
+    // Looks at the spokes, not at the timers: at most `LVL * DIM` of them.
+    template <template <class> class V> V<U> idle_for() const
+    {
+        const tick idle = idle_ticks();
+        if (idle == 0) {
+            return {};
+        }
+        return V<U>(U(static_cast<decltype(std::declval<U const&>().count())>(idle)));
+    }
+
+    // The ticks on which there is nothing to do are skipped, not gone
+    // through: what this takes goes by the timers that expire (and by those
+    // handed down a wheel), not by how long `elapsed` is.
     template <class F> void process_expired(U elapsed, F f)
     {
-        for (U i{ 0 }; i < elapsed; ++i) {
-            now = (now + 1) % period;
-            // Each wheel that has just turned around hands the timers of
-            // the spoke that is due at the next level down, to where they
-            // belong by what is left of their time
-            tick unit = DIM;
-            for (unsigned lvl = 1; (lvl < LVL) && (now % unit == 0); ++lvl, unit *= DIM) {
-                const link head = spoke(lvl, (now / unit) % DIM);
-                link       at   = next.get(head);
-                while (at != head) {
-                    const link after = next.get(at);
-                    const tick due   = due_of(at);
-                    unhook(at);
-                    hook(at, spoke_for(due, (due + period - now) % period));
-                    at = after;
+        if (!(U{ 0 } < elapsed)) {
+            return;
+        }
+        tick left = static_cast<tick>(elapsed.count());
+        while (left > 0) {
+            if (left < DIM) {
+                // So few are gone through faster than the spokes are looked at
+                for (; left > 0; --left) {
+                    turn(f);
                 }
+                return;
             }
-            // Take a timer out, then report it, so that `f` can start and
-            // stop timers. What `f` starts never gets to this spoke now.
-            const link head = spoke(0, now % DIM);
-            slot       t;
-            for (link at = next.get(head); (at != head) && t.be(at.get()); at = next.get(head)) {
-                const ID id = timers.at(t).id;
-                take(t);
-                f(id);
+            // Anew each time around, as `f` may have started and stopped timers
+            const tick idle = idle_ticks();
+            if ((idle == 0) || (idle > left)) {
+                now = (now + left % period) % period;
+                return;
             }
+            now = (now + (idle - 1)) % period;
+            left -= idle;
+            turn(f);
         }
     }
 
 private:
+    // 0 if no timer is running
+    tick idle_ticks() const
+    {
+        tick least = 0;
+        tick unit  = 1;
+        for (unsigned lvl = 0; lvl < LVL; ++lvl, unit *= DIM) {
+            // The first spoke of this wheel with timers, of those to come:
+            // it is got to when the wheel has turned `d` spokes on
+            const tick turned = now / unit;
+            for (tick d = 1; d <= DIM; ++d) {
+                const link head = spoke(lvl, (turned + d) % DIM);
+                if (next.get(head) != head) {
+                    const tick till = (turned + d) * unit - now;
+                    if ((least == 0) || (till < least)) {
+                        least = till;
+                    }
+                    break;
+                }
+            }
+        }
+        return least;
+    }
+    // One tick
+    template <class F> void turn(F& f)
+    {
+        now = (now + 1) % period;
+        // Each wheel that has just turned around hands the timers of
+        // the spoke that is due at the next level down, to where they
+        // belong by what is left of their time
+        tick unit = DIM;
+        for (unsigned lvl = 1; (lvl < LVL) && (now % unit == 0); ++lvl, unit *= DIM) {
+            const link head = spoke(lvl, (now / unit) % DIM);
+            link       at   = next.get(head);
+            while (at != head) {
+                const link after = next.get(at);
+                const tick due   = due_of(at);
+                unhook(at);
+                hook(at, spoke_for(due, (due + period - now) % period));
+                at = after;
+            }
+        }
+        // Take a timer out, then report it, so that `f` can start and
+        // stop timers. What `f` starts never gets to this spoke now.
+        const link head = spoke(0, now % DIM);
+        slot       t;
+        for (link at = next.get(head); (at != head) && t.be(at.get()); at = next.get(head)) {
+            const ID id = timers.at(t).id;
+            take(t);
+            f(id);
+        }
+    }
+
     static link spoke(unsigned lvl, tick ispoke)
     {
         link rslt;
