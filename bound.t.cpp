@@ -291,6 +291,28 @@ void intarithmetics()
     // wide, but not overflowing
     constexpr auto big = cobint<-5, -1>{} - cobint<std::numeric_limits<int>::lowest()>{};
     static_assert(big.GG == std::numeric_limits<int>::max());
+    constexpr auto low = cobint<std::numeric_limits<int>::lowest() + 2, 0>{} - cobint<-1, 2>{};
+    static_assert(low.DD == std::numeric_limits<int>::lowest() && low.GG == 1);
+    constexpr auto high = cobint<0, std::numeric_limits<int>::max() - 2>{} - cobint<-2, 1>{};
+    static_assert(high.DD == -1 && high.GG == std::numeric_limits<int>::max());
+    constexpr auto neg = cobint<0, 5>{} * cobic<-1>;
+    static_assert(neg.DD == -5 && neg.GG == 0);
+    constexpr auto negpos = cobint<-5, -1>{} * cobint<1, 3>{};
+    static_assert(negpos.DD == -15 && negpos.GG == -1);
+    constexpr auto most = cobint<-std::numeric_limits<int>::max(), 0>{} * cobic<-1>;
+    static_assert(most.DD == 0 && most.GG == std::numeric_limits<int>::max());
+    constexpr auto least = cobint<-5, std::numeric_limits<int>::max() / 2 + 1>{} * cobic<-2>;
+    static_assert(least.DD == std::numeric_limits<int>::lowest() && least.GG == 10);
+
+    // what's checked for multiplication, for all values of the small types
+    for (int a = -128; a <= 127; ++a) {
+        for (int b = -128; b <= 127; ++b) {
+            const auto fits = cobhlp::mulfits(static_cast<signed char>(a), static_cast<signed char>(b));
+            CHECK(fits == ((a * b >= -128) && (a * b <= 127)));
+            const auto ufits = cobhlp::mulfits(static_cast<unsigned char>(a + 128), static_cast<unsigned char>(b + 128));
+            CHECK(ufits == ((a + 128) * (b + 128) <= 255));
+        }
+    }
 
     // unsigned
     using ucobi = cobi<unsigned, 5u, 7u>;

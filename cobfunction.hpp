@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -156,9 +157,9 @@ private:
         [](unsigned char* to, unsigned char* from) {
             D* was = std::launder(reinterpret_cast<D*>(from));
             ::new (static_cast<void*>(to)) D(std::move(*was));
-            was->~D();
+            std::destroy_at(was); // MSVC rejects `was->~D()` here
         },
-        [](unsigned char* p) { std::launder(reinterpret_cast<D*>(p))->~D(); }
+        [](unsigned char* p) { std::destroy_at(std::launder(reinterpret_cast<D*>(p))); }
     };
 
     // Holds nothing when called

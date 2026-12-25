@@ -81,10 +81,14 @@ if not meson.is_subproject()
   cpp = meson.get_compiler('cpp')
   nocompile = files('nocompile.t.cpp')
   nocompile_args = ['-I' + meson.current_source_dir()]
+  if cpp.get_id() == 'gcc'
+    # Meson checks with `-fpermissive`, which lets some of the cases through
+    nocompile_args += '-fno-permissive'
+  endif
   if not cpp.compiles(nocompile, args: nocompile_args, name: 'nocompile.t.cpp as is')
     error('nocompile.t.cpp should compile when no case is selected')
   endif
-  foreach i : range(1, 86)
+  foreach i : range(1, 90)
     if cpp.compiles(nocompile, args: nocompile_args + ['-DNOCOMPILE=@0@'.format(i)],
                     name: 'nocompile.t.cpp case @0@'.format(i))
       error('nocompile.t.cpp case @0@ should not compile'.format(i))

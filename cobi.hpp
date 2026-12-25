@@ -60,6 +60,20 @@ template <class T> constexpr T abshi(T D, T G)
 {
     return (D >= 0) ? G : (G <= 0) ? static_cast<T>(-D) : std::max<T>(static_cast<T>(-D), G);
 }
+// Is `x * y` a value of `T`? Doesn't overflow itself: the lowest value is
+// never divided by -1.
+template <class T> constexpr bool mulfits(T x, T y)
+{
+    if ((x == 0) || (y == 0)) {
+        return true;
+    }
+    if (x > 0) {
+        return (y > 0) ? (x <= std::numeric_limits<T>::max() / y)
+                       : (y >= std::numeric_limits<T>::lowest() / x);
+    }
+    return (y > 0) ? (x >= std::numeric_limits<T>::lowest() / y)
+                   : (y >= std::numeric_limits<T>::max() / x);
+}
 
 } // namespace cobhlp
 
@@ -341,6 +355,16 @@ constexpr cobi<T, D1+D2, G1+G2> operator+(cobi<T, D1,G1> x, cobi<T, D2,G2> y) {
 
 template <class T, T D1, T G1, T D2, T G2>
 constexpr cobi<T, D1-G2, G1-D2> operator-(cobi<T, D1,G1> x, cobi<T, D2,G2> y) {
+#if defined(_MSC_VER)
+    if constexpr (D2 < 0) {
+        static_assert(std::numeric_limits<T>::max() + D2 >= G1,
+                      "Subtraction Overflow");
+    }
+    if constexpr (G2 > 0) {
+        static_assert(std::numeric_limits<T>::lowest() + G2 <= D1,
+                      "Subtraction Underflow");
+    }
+#endif // defined(_MSC_VER)
     // Unsigned integers wrap, so this is not caught as undefined behavior
     static_assert(std::is_signed<T>::value || (D1 >= G2), "Subtraction Underflow");
     cobi<T, D1 - G2, G1 - D2> r;
@@ -353,22 +377,9 @@ constexpr cobi<T, std::min(std::min(D1*D2, G1*G2), std::min(D1*G2, G1*D2)),
         std::max(std::max(D1*D2, G1*G2), std::max(D1*G2, G1*D2))>
 operator*(cobi<T, D1,G1> x, cobi<T, D2,G2> y) {
 #if defined(_MSC_VER)
-    if constexpr ((G1 > 0) && (G2 > 0)) {
-        static_assert(std::numeric_limits<T>::max() / G1 >= G2,
-                      "Multiplication Overflow");
-    }
-    else if constexpr ((G1 > 0) && (D2 < 0)) {
-        static_assert(std::numeric_limits<T>::lowest() / D2 >= G1,
-                      "Multiplication Underflow");
-    }
-    else if constexpr ((G1 < 0) && (G2 > 0)) {
-        static_assert(std::numeric_limits<T>::lowest() / G1 >= G2,
-                      "Multiplication Underflow");
-    }
-    if constexpr ((D1 < 0) && (D2 < 0)) {
-        static_assert(std::numeric_limits<T>::max() / D1 <= D2,
-                      "Multiplication Overflow");
-    }
+    static_assert(cobhlp::mulfits<T>(D1, D2) && cobhlp::mulfits<T>(G1, G2)
+                      && cobhlp::mulfits<T>(D1, G2) && cobhlp::mulfits<T>(G1, D2),
+                  "Multiplication Overflow");
 #endif // defined(_MSC_VER)
     // Unsigned integers wrap, so this is not caught as undefined behavior
     static_assert(std::is_signed<T>::value || (G1 == 0)

@@ -267,6 +267,14 @@ int main()
 #elif NOCOMPILE == 85 // a side of a queue is given back, not copied back
     auto tx = queue.claim_producer<std::optional>();
     queue.release(*tx);
+#elif NOCOMPILE == 86 // subtraction overflow, past the upper bound
+    auto z = cobint<imax - 1>{} - cobic<-2>;
+#elif NOCOMPILE == 87 // multiplication overflow, only at the lower bound of a mixed range
+    auto z = cobint<imin, 1>{} * cobint<0, 2>{};
+#elif NOCOMPILE == 88 // multiplication overflow, of the lowest value and -1
+    auto z = cobint<imin, 0>{} * cobic<-1>;
+#elif NOCOMPILE == 89 // multiplication overflow, one past the lower bound
+    auto z = cobint<0, imax / 2 + 2>{} * cobic<-2>;
 #endif
 
     return 0;
