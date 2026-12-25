@@ -1,4 +1,4 @@
-project('cppbound', 'cpp', version: '1.1.0',
+project('cppbound', 'cpp', version: '1.1.1',
         default_options: ['cpp_std=c++20'],
         meson_version: '>=0.54'
        )
